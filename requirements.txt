@@ -1,0 +1,2 @@
+# GUI only; the simulator, CLI and tests use the standard library.
+ttkbootstrap>=2.2,<3

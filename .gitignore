@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Extracted from the game install by `python -m melvor_sim extract` (the game's own files; re-create locally)
+gamedata/
+
+# Personal, machine-specific state
+player.json
+settings.json
+gui_error.log
+plans/*
+!plans/.keep

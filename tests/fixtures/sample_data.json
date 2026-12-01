@@ -1,0 +1,80 @@
+{
+  "_note": "PLACEHOLDER VALUES. Replace sell_price, buy_price, interval_s, xp, chances and slot counts with the numbers shown in your Melvor Idle 2 client (Early Access; values change between patches). Fractional output quantities are drop chances (0.02 = 2% per action).",
+  "items": {
+    "copper_ore":      { "name": "Copper Ore",      "sell_price": 2 },
+    "tin_ore":         { "name": "Tin Ore",         "sell_price": 2,  "buy_price": 6 },
+    "bronze_bar":      { "name": "Bronze Bar",      "sell_price": 8 },
+    "bronze_dagger":   { "name": "Bronze Dagger",   "sell_price": 22 },
+    "normal_logs":     { "name": "Normal Logs",     "sell_price": 1 },
+    "oak_logs":        { "name": "Oak Logs",        "sell_price": 5 },
+    "raw_shrimp":      { "name": "Raw Shrimp",      "sell_price": 1 },
+    "shrimp":          { "name": "Shrimp",          "sell_price": 4 },
+    "burnt_shrimp":    { "name": "Burnt Shrimp",    "sell_price": 0 },
+    "potato_seed":     { "name": "Potato Seed",     "sell_price": 1,  "buy_price": 5 },
+    "potato":          { "name": "Potato",          "sell_price": 3 },
+    "herb_seed":       { "name": "Herb Seed",       "sell_price": 2,  "buy_price": 20 },
+    "herb":            { "name": "Herb",            "sell_price": 15 },
+    "empty_vial":      { "name": "Empty Vial",      "sell_price": 1,  "buy_price": 2 },
+    "herb_potion":     { "name": "Herb Potion",     "sell_price": 60 },
+    "stardust":        { "name": "Stardust",        "sellable": false },
+    "golden_stardust": { "name": "Golden Stardust", "sellable": false }
+  },
+  "slot_pools": {
+    "allotment": 4,
+    "herb_plot": 2
+  },
+  "actions": {
+    "mine_copper": {
+      "name": "Mine Copper", "skill": "mining", "interval_s": 3,
+      "outputs": { "copper_ore": 1 }, "xp": 7, "mastery_xp": 2
+    },
+    "mine_tin": {
+      "name": "Mine Tin", "skill": "mining", "interval_s": 3,
+      "outputs": { "tin_ore": 1 }, "xp": 7, "mastery_xp": 2
+    },
+    "smelt_bronze": {
+      "name": "Smelt Bronze Bar", "skill": "smithing", "interval_s": 2,
+      "inputs": { "copper_ore": 1, "tin_ore": 1 }, "outputs": { "bronze_bar": 1 }, "xp": 5, "mastery_xp": 2
+    },
+    "smith_bronze_dagger": {
+      "name": "Smith Bronze Dagger", "skill": "smithing", "interval_s": 2,
+      "inputs": { "bronze_bar": 1 }, "outputs": { "bronze_dagger": 1 }, "xp": 10, "mastery_xp": 2
+    },
+    "cut_normal": {
+      "name": "Cut Normal Tree", "skill": "woodcutting", "interval_s": 3,
+      "outputs": { "normal_logs": 1 }, "xp": 10
+    },
+    "cut_oak": {
+      "name": "Cut Oak Tree", "skill": "woodcutting", "interval_s": 4,
+      "outputs": { "oak_logs": 1 }, "xp": 15, "level_req": 10
+    },
+    "fish_shrimp": {
+      "name": "Fish Shrimp", "skill": "fishing", "interval_s": 5,
+      "outputs": { "raw_shrimp": 1 }, "xp": 10
+    },
+    "cook_shrimp": {
+      "name": "Cook Shrimp", "skill": "cooking", "interval_s": 3,
+      "inputs": { "raw_shrimp": 1 }, "outputs": { "shrimp": 1 },
+      "fail_outputs": { "burnt_shrimp": 1 }, "success_chance": 0.7, "xp": 5
+    },
+    "grow_potatoes": {
+      "name": "Grow Potatoes", "skill": "farming", "mode": "passive", "slot_pool": "allotment",
+      "interval_s": 600, "inputs": { "potato_seed": 3 }, "outputs": { "potato": 10 }, "xp": 25, "mastery_xp": 10
+    },
+    "grow_herbs": {
+      "name": "Grow Herbs", "skill": "farming", "mode": "passive", "slot_pool": "herb_plot",
+      "interval_s": 1200, "inputs": { "herb_seed": 2 }, "outputs": { "herb": 6 }, "xp": 60, "mastery_xp": 15,
+      "level_req": 15
+    },
+    "brew_herb_potion": {
+      "name": "Brew Herb Potion", "skill": "herblore", "interval_s": 2,
+      "inputs": { "herb": 1, "empty_vial": 1 }, "outputs": { "herb_potion": 1 }, "xp": 20, "mastery_xp": 3,
+      "level_req": 5
+    },
+    "study_deedree": {
+      "name": "Study Deedree", "skill": "astrology", "interval_s": 3,
+      "outputs": { "stardust": 1, "golden_stardust": 0.02 }, "xp": 9, "mastery_xp": 4
+    }
+  },
+  "producers": {}
+}
