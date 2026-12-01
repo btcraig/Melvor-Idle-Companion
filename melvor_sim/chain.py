@@ -36,7 +36,7 @@ class ChainError(DataError):
 class ChainNode:
     item_id: Optional[str]
     qty: float                    # units of this item per root action
-    source: str                   # "action" | "buy"
+    source: str                   # "action" | "buy" | "loop" | "stock" (from the bank at sell value)
     action_id: Optional[str] = None
     actions: float = 0.0          # actions of action_id per root action
     passive: bool = False
@@ -309,6 +309,16 @@ class ChainAnalyzer:
             raise ChainError(f"Action '{a.id}' yields no '{item_id}' with current chances")
         return a, per_action
 
+    def _supply_price(self, item_id: str) -> float:
+        """Price of an item that is not produced: its shop price, or for stock items (data.bought
+        with no shop price, e.g. equipped bait nothing unlocked can make) its sell value."""
+        item = self.data.item(item_id)
+        if item.buy_price is not None:
+            return item.buy_price
+        if item_id in self.data.bought:
+            return self.price(item_id)
+        raise ChainError(f"'{item_id}' has no producing action and no buy_price")
+
     def _add(self, u: _Unit, k: float) -> None:
         for dst, src in ((self._counts, u.counts), (self._active, u.active), (self._slot, u.slot),
                          (self._bought, u.bought), (self._xp, u.xp), (self._mastery, u.mastery)):
@@ -354,11 +364,8 @@ class ChainAnalyzer:
                          frozenset([item_id]))
         a, per_action = self._producer(item_id)
         if a is None:
-            item = self.data.item(item_id)
-            if item.buy_price is None:
-                raise ChainError(f"'{item_id}' has no producing action and no buy_price")
-            return _Unit({}, {}, {}, {item_id: 1.0}, {}, {}, item.buy_price, 0.0, frozenset([item_id]),
-                         frozenset())
+            return _Unit({}, {}, {}, {item_id: 1.0}, {}, {}, self._supply_price(item_id), 0.0,
+                         frozenset([item_id]), frozenset())
         n = 1.0 / per_action
         counts[a.id] += n
         if a.passive:
@@ -393,7 +400,8 @@ class ChainAnalyzer:
             return ChainNode(item_id, qty, "loop")
         a, per_action = self._producer(item_id)
         if a is None:
-            return ChainNode(item_id, qty, "buy")
+            no_shop = self.data.item(item_id).buy_price is None and item_id not in self.buy
+            return ChainNode(item_id, qty, "stock" if no_shop else "buy")
         n = qty / per_action
         node = ChainNode(item_id, qty, "action", a.id, n, a.passive)
         key = id(self._unit(item_id, stack))      # same cached unit <=> identical subtree
@@ -515,6 +523,9 @@ class ChainAnalyzer:
 
         post(result.root)
         steps: List[dict] = [{"buy": k, "qty": round(q * total, 6)} for k, q in result.bought.items()]
+        for st in steps:   # loops and stock items have no shop price: the plan takes them from the bank
+            if self.data.item(st["buy"]).buy_price is None:
+                st["from_bank"] = True
         passive_ids = [a for a in order if self.data.action(a).passive]
         active_ids = [a for a in order if a not in passive_ids]
 

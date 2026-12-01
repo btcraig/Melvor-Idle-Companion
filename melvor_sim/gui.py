@@ -878,7 +878,8 @@ class ChainTab(ttk.Frame):
             counter[0] += 1
             iid = f"n{counter[0]}"
             it = app.compiled.data.items.get(node.item_id or "")
-            src = {"buy": "bought", "loop": "loop: supplied at its own value"}.get(node.source) or \
+            src = {"buy": "bought", "loop": "loop: supplied at its own value",
+                   "stock": "from your bank (at sell value)"}.get(node.source) or \
                 ("passive " if node.passive else "") + app.action_name(node.action_id) + \
                 ("  (expanded above)" if node.repeat else "")
             row = {"iid": iid, "qty": node.qty, "_digits": 3, "src": src,
@@ -919,8 +920,19 @@ class ChainTab(ttk.Frame):
         item = self.tree.rows.get(iid, {}).get("_item")
         if not item or (self.result and item == self.result.target and self.kind.get() == "item"):
             return
+        data = self.app.compiled.data
         if item in self.buy:
             self.buy.discard(item)
+        elif item in data.bought and item in self.producers:      # was switched to "make": buy again
+            del self.producers[item]
+        elif item in data.bought:                                  # bought by default: make it instead
+            found = data.producers_of(item)
+            if not found:
+                messagebox.showinfo("Chain", f"Nothing makes {self.app.item_name(item)}; it can only be bought.",
+                                    parent=self)
+                return
+            unlocked = [a for a in found if not self.app.compiled.actions[a.id].locked]
+            self.producers[item] = (unlocked or found)[0].id
         else:
             if self.app.compiled.data.items[item].buy_price is None:
                 messagebox.showinfo("Chain", f"{self.app.item_name(item)} has no shop price; it can't be bought.",

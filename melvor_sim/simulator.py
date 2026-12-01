@@ -328,13 +328,18 @@ class Simulator:
 
     def _do_buy(self, step: dict) -> None:
         item = self.data.item(step["buy"])
-        if item.buy_price is None:
-            raise DataError(f"Item '{item.id}' has no buy_price")
         qty = float(step["qty"])
-        cost = qty * item.buy_price
+        if item.buy_price is not None:
+            cost, label = qty * item.buy_price, f"buy {qty:g} {item.id}"
+        elif item.id in self.data.bought or step.get("from_bank"):
+            # no shop sells it (equipped bait from loot, chain loops): taken from the bank,
+            # costing what it would have sold for
+            cost, label = qty * (item.sell_price if item.sellable else 0.0), f"take {qty:g} {item.id} from bank"
+        else:
+            raise DataError(f"Item '{item.id}' has no buy_price")
         self.inv[item.id] += qty
         self.gold -= cost
-        self.steps.append(StepResult(f"buy {qty:g} {item.id}", self.time_s, gold_delta=-cost))
+        self.steps.append(StepResult(label, self.time_s, gold_delta=-cost))
 
     def _do_action(self, step: dict) -> None:
         a = self.mods.apply(self.data.action(step["action"]))

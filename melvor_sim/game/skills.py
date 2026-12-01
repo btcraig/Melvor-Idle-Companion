@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 
 from .bonuses import StatBlock
 from .player import Player
@@ -40,6 +40,7 @@ class CompiledAction:
     locked: bool = False
     notes: List[str] = field(default_factory=list)
     recipe_id: str = ""
+    optional_inputs: Set[str] = field(default_factory=set)   # equipped consumables the action can do without
 
 
 def _add(d: Dict[str, float], k: str, v: float) -> None:
@@ -208,6 +209,7 @@ def fishing(reg: Registry, p: Player, sb: StatBlock) -> List[CompiledAction]:
         if bait:
             pres = fsb.get("FishingBait", "PreservationChance", "Fishing", {})
             _add(a.inputs, bait, 1 - min(1.0, pres))
+            a.optional_inputs.add(bait)        # fishing works without bait
         a.xp = r.get("BaseExperience", 0) * s.xp()
         a.notes.append(f"cast {mn / 1000:.1f}-{mx / 1000:.1f}s, fish {fish_eff:.0%}, junk {junk_eff:.0%}"
                        + (f", bait {reg.item_name(bait)}" if bait else ""))
@@ -411,6 +413,7 @@ def hunting(reg: Registry, p: Player, sb: StatBlock) -> List[CompiledAction]:
             _add(a.inputs, trap_item, attempts * (1 - min(1.0, s("PreservationChance"))))
         if use_bait and r.get("PreferredBait"):
             _add(a.inputs, strip(r["PreferredBait"]), attempts)
+            a.optional_inputs.add(strip(r["PreferredBait"]))
         a.xp = r.get("BaseExperience", 0) * size * s.xp()
         a.notes.append(f"{steps:.1f} tracking steps, trap success {trap_p:.0%}, size x{size:g}; survey count assumed 2")
         out.append(a)
@@ -561,11 +564,14 @@ def toolbelt_consumption(reg: Registry, p: Player, sb: StatBlock, skill: str, ac
             # unfiltered rules such as farming potions would otherwise match it.
             continue
         items = list(p.toolbelt.get(skill, []))
+        optional = set(items)               # equipped by choice; items a recipe requires are not optional
         for req in (r.get("Requirements") or []) + (r.get("AccessRequirements") or []):
             if strip(req.get("Type")) == "ToolbeltItemEquipped":
                 iid = strip((req.get("Data") or {}).get("Item"))
-                if iid and iid not in items:
-                    items.append(iid)
+                if iid:
+                    optional.discard(iid)
+                    if iid not in items:
+                        items.append(iid)
         for iid in items:
             it = reg.items.get(iid)
             tb = it.capabilities.get(NS + "Toolbelt") if it else None
@@ -585,6 +591,8 @@ def toolbelt_consumption(reg: Registry, p: Player, sb: StatBlock, skill: str, ac
                     continue
                 ch = d.get("Chance")
                 _add(a.inputs, iid, (1.0 if ch is None else float(ch)) * (1 - pres))
+                if iid in optional:
+                    a.optional_inputs.add(iid)
                 break
 
 

@@ -63,7 +63,8 @@ def print_tree(comp, node: ChainNode, depth: int = 0) -> None:
     label = _name(comp, node.item_id) if node.item_id else comp.actions[node.action_id].name
     src = f"<- {'passive ' if node.passive else ''}{node.action_id} ({node.actions:,.3f})" \
         + (" (expanded above)" if node.repeat else "") \
-        if node.source == "action" else ("<- loop (valued at own price)" if node.source == "loop" else "<- bought")
+        if node.source == "action" else {"loop": "<- loop (valued at own price)",
+                                         "stock": "<- from bank (at sell value)"}.get(node.source, "<- bought")
     print(f"  {pad}{label} x{node.qty:,.3f} {src}")
     for c in node.children:
         print_tree(comp, c, depth + 1)

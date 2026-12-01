@@ -93,6 +93,37 @@ class TestEngine(unittest.TestCase):
         plan = ChainAnalyzer(data).emit_plan(r, 1, "")
         self.assertEqual(plan["steps"][0]["action"], "gather")
 
+    def test_recipe_picker_prefers_unlocked_and_bank(self):
+        from melvor_sim.data import parse_game_data
+        from melvor_sim.game.compile import choose_producers
+        from melvor_sim.game.skills import CompiledAction
+        items = {i: {"name": i, "sell_price": 1} for i in ("glass", "vial", "potion", "bait", "fish")}
+        items["sand"] = {"name": "sand", "sell_price": 0, "buy_price": 1}
+        items["snare"] = {"name": "snare", "sell_price": 5, "buy_price": 20}
+        acts = {
+            # glass -> vials -> potion, and smelting glass consumes the equipped potion
+            "smelt": {"inputs": {"sand": 1, "potion": 1}, "outputs": {"glass": 1}},
+            "blow": {"inputs": {"glass": 1}, "outputs": {"vial": 1}},
+            "brew": {"inputs": {"vial": 1}, "outputs": {"potion": 1}},
+            "meteor": {"outputs": {"glass": 50}},                      # locked, but very cheap
+            "craft_snare": {"interval_s": 5000, "outputs": {"snare": 1}},
+            "steal": {"outputs": {"snare": 1}},                          # locked, cheaper than buying
+            "cook_bait": {"outputs": {"bait": 1}},                       # locked: the only bait source
+            "fish": {"inputs": {"bait": 1}, "outputs": {"fish": 1}},
+        }
+        raw = {"items": items, "actions": {k: {"name": k, "skill": "x", "interval_s": v.pop("interval_s", 1), **v}
+                                           for k, v in acts.items()}}
+        data = parse_game_data(raw)
+        locked = {"meteor", "steal", "cook_bait"}
+        optional = {"smelt": {"potion"}, "fish": {"bait"}}
+        compiled = {k: CompiledAction(k, k, "x", 1.0, locked=k in locked, optional_inputs=optional.get(k, set()))
+                    for k in data.actions}
+        prod, buy = choose_producers(data.actions, compiled, data.items, {})
+        self.assertEqual(prod["glass"], "smelt")      # the potion loop no longer forces the locked source
+        self.assertIn("snare", buy)                   # buying beats the locked shortcut
+        self.assertNotEqual(prod.get("snare"), "steal")
+        self.assertIn("bait", buy)                    # unmakeable equipped bait comes from the bank
+
 
 @unittest.skipUnless(GAMEDATA.exists(), "extracted game data not present")
 class TestRealData(unittest.TestCase):

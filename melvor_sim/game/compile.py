@@ -3,7 +3,7 @@ chain analyzer, simulator and GUI."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from ..data import GameData
 from ..models import ACTIVE, PASSIVE, Action, Item, Profile, xp_for_level
@@ -79,12 +79,16 @@ PASSIVE_WEIGHT = 0.1           # passive slot time is cheaper than player time
 
 
 def choose_producers(actions: Dict[str, Action], compiled: Dict[str, CompiledAction],
-                     items: Dict[str, Item], pools: Dict[str, int]) -> Dict[str, str]:
+                     items: Dict[str, Item], pools: Dict[str, int]) -> Tuple[Dict[str, str], frozenset]:
     """Default recipe per item: the cheapest way to obtain one unit.
 
     Cost = player seconds (passive slot time weighted down) plus purchases converted at
     GOLD_SECONDS per gold, relaxed over the whole recipe graph. Unlocked actions are used
-    first; locked ones only for items nothing unlocked can make.
+    first; locked ones only for items that can neither be bought nor made with unlocked ones.
+
+    Returns (item -> producing action, items not produced: cheaper to buy, or equipped
+    consumables such as bait that nothing unlocked can make and no shop sells, which then
+    come from the bank at their sell value).
     """
     cost: Dict[str, float] = {i: it.buy_price * GOLD_SECONDS for i, it in items.items() if it.buy_price is not None}
     prod: Dict[str, str] = {}
@@ -95,7 +99,13 @@ def choose_producers(actions: Dict[str, Action], compiled: Dict[str, CompiledAct
             return a.interval_s / max(1, cap) * PASSIVE_WEIGHT if cap > 0 else float("inf")
         return a.interval_s
 
+    settled: set = set()       # items sourced without locked actions (made or bought)
+    stock: set = set()
     for allow_locked in (False, True):
+        if allow_locked:
+            settled = set(cost)
+            stock = {i for aid, c in compiled.items() if not c.locked
+                     for i in c.optional_inputs if i not in settled}
         pool = [(aid, a) for aid, a in actions.items() if allow_locked or not compiled[aid].locked]
         for _ in range(40):
             changed = False
@@ -104,9 +114,14 @@ def choose_producers(actions: Dict[str, Action], compiled: Dict[str, CompiledAct
                 if t == float("inf"):
                     continue
                 c = t
+                optional = compiled[aid].optional_inputs
                 for i, q in a.inputs.items():
                     ci = cost.get(i)
                     if ci is None:
+                        if i in optional:
+                            # An equipped potion nothing has priced yet (it may need this very
+                            # output, e.g. glass -> vials -> potion): the action works without it.
+                            continue
                         c = None
                         break
                     c += q * ci
@@ -116,18 +131,20 @@ def choose_producers(actions: Dict[str, Action], compiled: Dict[str, CompiledAct
                     if q <= 0 or o in (GP, KNOWLEDGE):
                         continue
                     unit = c / q
-                    if unit < cost.get(o, float("inf")) - 1e-12 and not (allow_locked and o in prod):
+                    if unit < cost.get(o, float("inf")) - 1e-12 and o not in settled:
                         cost[o] = unit
                         prod[o] = aid
                         changed = True
             if not changed:
                 break
+    # cheaper to buy than to make: buy (otherwise the chain would fall back to any producer)
+    buy = frozenset(i for i, it in items.items() if it.buy_price is not None and i not in prod) | stock
     # items nobody can source: fall back to any producer (chain reports the gap)
     for aid, a in actions.items():
         for o in a.outputs:
-            if o not in prod and o not in (GP, KNOWLEDGE):
+            if o not in prod and o not in buy and o not in (GP, KNOWLEDGE):
                 prod[o] = aid
-    return prod
+    return prod, buy
 
 
 def compile_game(reg: Registry, p: Player, skills: Optional[Iterable[str]] = None) -> Compiled:
@@ -137,10 +154,10 @@ def compile_game(reg: Registry, p: Player, skills: Optional[Iterable[str]] = Non
     items = build_items(reg, p)
     actions = {c.id: _to_action(c) for c in comp}
     pools = slot_pools(reg, p, comp)
-    producers = choose_producers(actions, compiled, items, pools)
+    producers, buy = choose_producers(actions, compiled, items, pools)
     data = GameData(items, actions, producers, pools,
                     note="Generated from the Melvor Idle 2 game data package and your player setup.",
-                    bought=frozenset({GP}))
+                    bought=buy | {GP})
     return Compiled(data, compiled, p, sb)
 
 
@@ -156,6 +173,6 @@ def with_skill_recompiled(comp: Compiled, reg: Registry, p: Player, skill: str, 
     compiled.update({c.id: c for c in new_acts})
     actions = {k: v for k, v in comp.data.actions.items() if compiled[k].skill != skill.lower()}
     actions.update({c.id: _to_action(c) for c in new_acts})
-    producers = choose_producers(actions, compiled, comp.data.items, comp.data.slot_pools)
-    data = GameData(comp.data.items, actions, producers, comp.data.slot_pools, comp.data.note, comp.data.bought)
+    producers, buy = choose_producers(actions, compiled, comp.data.items, comp.data.slot_pools)
+    data = GameData(comp.data.items, actions, producers, comp.data.slot_pools, comp.data.note, buy | {GP})
     return Compiled(data, compiled, p, sb)
