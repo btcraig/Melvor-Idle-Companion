@@ -129,6 +129,7 @@ class Table(ttk.Frame):
         self.headings = {key: head for key, head, *_ in self.columns}
         self.rows: Dict[str, dict] = {}
         self._sort: Tuple[Optional[str], bool] = (None, False)
+        self.is_tree = tree
         show = "tree headings" if tree else "headings"
         self.tv = ttk.Treeview(self, columns=[c[0] for c in self.columns], show=show, height=height,
                                selectmode="browse")
@@ -208,22 +209,46 @@ class Table(ttk.Frame):
 
     @staticmethod
     def _key(v):
+        if isinstance(v, bool):
+            v = int(v)
         if isinstance(v, (int, float)):
             return (0, v, "")
         if v in (None, "", "-"):
             return (1, 0, "")
-        return (2, 0, str(v).lower())
+        text = str(v).strip()
+        try:   # numbers already formatted as text ("1,234.50", "45%") sort as numbers
+            return (0, float(text.replace(",", "").removesuffix("%")), "")
+        except ValueError:
+            return (2, 0, text.lower())
 
     def _sorted(self, rows: List[dict], key: str, rev: bool) -> List[dict]:
-        return sorted(rows, key=lambda r: self._key(r.get(key)), reverse=rev)
+        """Sorted by `key`; empty cells stay at the bottom in both directions."""
+        keyed = [(self._key(r.get(key)), r) for r in rows]
+        full = sorted((kr for kr in keyed if kr[0][0] != 1), key=lambda kr: kr[0], reverse=rev)
+        return [r for _, r in full] + [r for k, r in keyed if k[0] == 1]
 
     def sort_by(self, key: str) -> None:
-        rev = not self._sort[1] if self._sort[0] == key else (key not in ("name", "item", "action", "skill"))
+        if self._sort[0] == key:
+            rev = not self._sort[1]
+        else:   # first click: numbers largest first, text A-Z
+            first = next((self._key(r.get(key)) for r in self.rows.values() if self._key(r.get(key))[0] != 1), None)
+            rev = first is not None and first[0] == 0
         self._sort = (key, rev)
         for k in self.headings:
             self.tv.heading(k, text=self._head(k))
-        if self.tv.cget("show") == "headings":
+        if self.is_tree:
+            self._sort_children("")
+        else:
             self.set_rows(list(self.rows.values()))
+
+    def _sort_children(self, parent: str) -> None:
+        """Tree tables: sort the rows under each parent, keeping the hierarchy."""
+        key, rev = self._sort
+        rows = [self.rows.get(i, {"iid": i}) for i in self.tv.get_children(parent)]
+        kids = [str(r["iid"]) for r in self._sorted(rows, key, rev)]
+        for pos, iid in enumerate(kids):
+            self.tv.move(iid, parent, pos)
+            self._sort_children(iid)
 
     def _head(self, key: str) -> str:
         """Heading text with the sort arrow; headings get padding via the Treeview.Heading style."""
