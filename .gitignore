@@ -12,3 +12,9 @@ settings.json
 gui_error.log
 plans/*
 !plans/.keep
+
+# Node / web app
+node_modules/
+web/dist/
+userdata/
+*.log

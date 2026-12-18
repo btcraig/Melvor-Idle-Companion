@@ -1,0 +1,16 @@
+{
+  "name": "melvor-companion",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Melvor Idle 2 tracker and simulator: completion, inventory, gp/h chains, Monte Carlo.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/index.js --open",
+    "server": "node --watch server/index.js",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "extract": "node server/tracking/extract.js",
+    "test": "node --test server/test/"
+  }
+}
